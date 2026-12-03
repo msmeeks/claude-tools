@@ -218,11 +218,21 @@ Desktop-app only: it drives sibling sessions through `start_session`, `SendMessa
 starts each as a fresh worktree session cut from the integration branch — the coordinator's
 current one if it is already on an integration branch, else a new `…integration-<slug>` — Sonnet
 at medium effort for build units, Opus at medium for think units (research, planning, design,
-hard debugging) — as many at once as it judges the work allows, or at most `--max <n>` when
-given (for accounts with tighter usage limits), and opens a draft PR from the integration branch into
-the base. Unit sessions open PRs into the integration branch; the coordinator reviews each
-(scope, checks, conflicts), squash-merges it, archives the session, and starts what it
-unblocked. Nothing merges into the base branch; that stays the user's call.
+hard debugging) — and opens a draft PR from the integration branch into the base. Unit
+sessions open PRs into the integration branch; the coordinator reviews each (scope, checks,
+conflicts), squash-merges it, archives the session, and releases what it unblocked. Nothing
+merges into the base branch; that stays the user's call.
+
+The app only lets a session start other sessions on a turn the user began; on a turn woken by a
+side-session event it refuses, or turns the start into a card that drops `source_branch`. So
+the coordinator starts every unit's session in the `/fanout` turn. Units that must wait — an
+unsettled `after`, or over the concurrency limit — start *held*, end their first turn with
+`PARKED: held`, and begin when the coordinator messages `GO` (after merging the integration
+branch in). The limit is the coordinator's call, or `--max <n>` for accounts with tighter usage
+limits. A unit added mid-run goes to a kept *spare* session (the last settled one, re-pointed
+to a fresh branch and, if needed, a different model), else becomes a card plus an open item.
+After a long run of event wake-ups with no user message the app stops waking the coordinator;
+`/fanout resume` continues.
 
 Shared files (context index, generated files, lockfiles, baselines, changelogs) belong to the
 coordinator: units list the edits under `## For the coordinator` in their PR body and the
