@@ -41,6 +41,22 @@ One defect a review agent reports. Findings are filed as GitHub issues labelled
 `sdlc-finding` and labeled at filing (category + state), so they never need `/triage`.
 _Avoid_: comment, remark, issue (a finding *becomes* an issue; the words are not interchangeable)
 
+**Fanout**:
+One `/fanout` run: a coordinator session splits a request into units and runs each in its own
+desktop-app session against a single integration branch. Unlike an iteration, it has no
+`prd.json` and no Ralph loop; the ledger is its only state.
+_Avoid_: swarm, batch
+
+**Unit**:
+One piece of a fanout, owned by one session and one PR into the integration branch. Either
+*build* (Sonnet) or *think* (Opus).
+_Avoid_: task, plan (a plan is the Ralph loop's unit)
+
+**Ledger**:
+The fanout's record of every decision (`D<n>`) and open item (`Q<n>`), with a `Response:` line
+each for the user's bulk answers.
+_Avoid_: log, decision record (an ADR is the durable kind)
+
 ## Boundaries
 
 - Skills describe *what to do*; they do not contain the implementation. `scripts/` and

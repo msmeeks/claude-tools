@@ -19,6 +19,7 @@ agents/                   # Subagent definitions (~/.claude/agents/)
 skills/                   # Slash-command skills
   close-iteration/        # /close-iteration  — merge integration PR, clean up branches/plans
   demo/                   # /demo             — HTML + MP4 demo artifacts
+  fanout/                 # /fanout           — parallel desktop-app sessions on one integration branch, bulk-reviewable decisions
   help-docs/              # /help-docs        — customer-facing docs site
   plan-iteration/         # /plan-iteration   — backlog grooming: triage → cluster → plan files
   pr-image-upload/        # /pr-image-upload  — embed screenshots in PRs (private-repo safe)
@@ -206,6 +207,7 @@ Tests: `cd scripts && python3 -m pytest`
 |---|---|---|
 | close-iteration | `/close-iteration` | Gate-check completion, merge integration PR, close issues, clean up branches and `<config-root>/plans/` |
 | demo | `/demo [feature]` | Generate HTML demo script + MP4 walkthrough video |
+| fanout | `/fanout [--max <n>] <work>` · `resume` · `respond` | Split work into parallel desktop-app sessions (Sonnet build, Opus think), merge their PRs into an integration branch, log decisions and open items in a ledger for bulk review |
 | help-docs | `/help-docs` | Generate customer-facing UI guide, API reference, and demo gallery |
 | plan-iteration | `/plan-iteration` | Groom backlog: triage issues, cluster into workstreams, write plan files to `<config-root>/plans/` |
 | pr-image-upload | `/pr-image-upload [PR#] <files>` | Upload screenshots to GitHub and return markdown image tags (private-repo safe) |
