@@ -13,7 +13,7 @@ record by its id, not its contents. Remove it from the branch before the integra
 ```markdown
 # Fanout: <goal>
 
-Base: `<base>` · Integration: `<branch>` · Draft PR: #<n> · Coordinator: `<session id>` (<title>)
+Base: `<base>` · Integration: `<branch>` (new, or existing from `<start sha>`) · PR: #<n> · Coordinator: `<session id>` (<title>)
 Status: <planning | running | done | blocked> · Max sessions: <n from --max, or "coordinator's call"> · Updated: <YYYY-MM-DD HH:MM>
 
 ## Request
