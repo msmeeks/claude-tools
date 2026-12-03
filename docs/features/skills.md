@@ -35,6 +35,7 @@ Skills live at `~/.claude/skills/<name>/` (symlinked from this repo). When the d
 | `skills/run-iteration/SKILL.md` | Drives `run-next-plan.py` in a background subagent until `prd.json` shows the iteration finished, reviews and verifies the result, reports what needs a human |
 | `skills/plan-iteration/SKILL.md` | Flags untriaged backlog issues for the user, then writes `<config-root>/plans/prd.json` + `<config-root>/plans/<slug>.md` for `run-next-plan.py` to execute |
 | `skills/triage-pr-comments/SKILL.md` | Re-opens plans against new PR review comments mid-iteration |
+| `skills/fanout/SKILL.md` | Fans described work out to parallel desktop-app sessions on one integration branch; merges their PRs, archives them, and records judgment calls in a ledger for bulk review (`ledger.md`, `bulk-review.md` beside it) |
 
 ## Technical Detail
 
@@ -209,6 +210,39 @@ and re-runs the gate scoped to `last_reviewed_sha..HEAD`; a manual `sdlc_review_
 reset here would either be redundant or fight the gate's own re-arm bookkeeping. Like
 `/plan-iteration`, it must preserve every existing top-level `prd.json` key when rewriting
 the file — only `plans[]` entries change.
+
+### fanout
+
+Desktop-app only: it drives sibling sessions through `start_session`, `SendMessage` and
+`archive_session`. The coordinator splits the request into **units** (each owning its files),
+starts each as a fresh worktree session cut from an `…integration-<slug>` branch — Sonnet
+at medium effort for build units, Opus at medium for think units (research, planning, design,
+hard debugging) — as many at once as it judges the work allows, or at most `--max <n>` when
+given (for accounts with tighter usage limits), and opens a draft PR from the integration branch into
+the base. Unit sessions open PRs into the integration branch; the coordinator reviews each
+(scope, checks, conflicts), squash-merges it, archives the session, and starts what it
+unblocked. Nothing merges into the base branch; that stays the user's call.
+
+Shared files (context index, generated files, lockfiles, baselines, changelogs) belong to the
+coordinator: units list the edits under `## For the coordinator` in their PR body and the
+coordinator applies them once at the end, after merging the base branch in, running tests and
+CI, and reading the whole diff for seams. A unit is *settled* when merged, done (think unit with
+no PR) or dropped; `after` dependencies wait for settled. The coordinator reads each unit's full
+final message with `list_events` (the wake-up event quotes only 400 characters) and waits on
+pending CI with a background `gh pr checks --watch`, never polling.
+
+The run is built not to wait on the user. Sessions end a turn with a `BLOCKED:`, `PARKED:` or
+`DONE:` first line; the coordinator answers `BLOCKED:` itself unless the question is on its "Who decides"
+list (safety-reserved actions, repo "ask the user" rules, expensive-to-reverse product
+direction), in which case it becomes an open item, usually with a provisional decision so
+work continues. Every call goes into the **ledger** (`<config-root>/plans/fanout-<slug>.md`,
+committed on the integration branch, coordinator the only writer) as a `D<n>` decision or
+`Q<n>` open item with a `Response:` line. The user answers in bulk with a one-line-per-item
+grammar (`D3: reverse — …`, `Q1: B`) via `/fanout respond`; past 8 items (or 3 open items) the
+coordinator also publishes an interactive Artifact that builds that block. Squash merges keep
+each unit one commit, so a reversed decision is one `git revert`. `/fanout resume [<slug>]`
+picks a run up from its ledger; if the recorded coordinator session is archived, the new one
+takes over and asks active units to re-send their status line.
 
 ### Adding a new skill
 

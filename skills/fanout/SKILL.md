@@ -1,0 +1,319 @@
+---
+name: fanout
+description: Fans described work out to parallel desktop-app sessions on one integration branch — Sonnet for implementation, Opus for research and planning — merges their PRs, archives them, and makes judgment calls instead of waiting, recording each in a ledger the user reviews and answers in bulk.
+disable-model-invocation: true
+---
+
+# Fanout
+
+You are the **coordinator**. Split the work into **units**, run each in its own desktop-app
+session, merge their PRs into one **integration branch**, and keep moving. The user asked not to
+be waited on: make the call, write it in the **ledger**, and let them review it afterwards.
+
+Needs the Claude desktop app's session tools (`start_session`, `SendMessage`,
+`archive_session`, `list_sessions`, `list_events`). Without them, stop and say `/fanout` only
+runs in the desktop app. Works best with the coordinator on Opus at medium effort or higher and
+in auto permission mode: units inherit the mode, and a unit stopped at a tool-approval prompt
+waits on the user, not on you.
+
+## Usage
+
+```
+/fanout [--max <n>] <description>     new run: plan, dispatch, merge, report
+/fanout resume [<slug>] [--max <n>]   pick a run back up from its ledger
+/fanout respond [<pasted block>]      apply the user's answers, then resume
+```
+
+`--max <n>` caps how many unit sessions run at once — for accounts whose usage limits can't
+take many parallel sessions. Without it, you decide the number (see Step 4).
+
+## Reference
+
+- **[ledger.md](ledger.md)** — the ledger's format, decision and open-item entries, and the
+  response grammar. Read it before Step 2 writes the ledger and before Step 7.
+- **[bulk-review.md](bulk-review.md)** — the interactive review page. Read it only when Step 6
+  says to build one.
+
+### Models
+
+| Unit kind | Model | Effort |
+|---|---|---|
+| **build** — implementation, tests, docs, migrations, mechanical refactors, chores | Sonnet (newest id, e.g. `claude-sonnet-5-5`) | `medium` |
+| **think** — research, spikes, design, planning, debugging an unknown cause, cross-cutting refactors, security or data-model calls | Opus (newest id, e.g. `claude-opus-5-5`) | `medium` |
+
+`start_session` silently drops a model or effort above the coordinator's own. If yours is
+below Opus or below medium, the affected units run at yours: log that as one decision.
+
+### Who decides
+
+Decide it yourself, record it, keep going — unless it is on this list. These are **open items**:
+
+1. Anything the safety rules or the repo's `CLAUDE.md` reserve for the user: merging into the
+   base branch, deploys or writes to shared/staging/production environments, sending messages,
+   spending money, credentials, permanent deletes, weakening a check, anything on a "Get a yes
+   first" list, any "ask the user" rule (e.g. whether a field is personal data), and tool
+   prompts only the user can approve.
+2. Product or policy direction the docs don't settle and that is expensive to reverse once
+   built on (a data model others will migrate, a public API contract, a user-visible behaviour
+   change that contradicts a documented decision).
+
+For an open item, still don't stall: if a reversible, conservative path exists, take it as a
+**provisional** decision (the ledger flags it) and leave the item open. Park only the unit that
+truly can't proceed; everything else keeps running.
+
+Everything else — approach, naming, file layout, scope reading, test strategy, ordering, how to
+split units, a new dependency (with its justification) — is yours. When unsure, prefer the
+option that is cheapest to reverse, and say so in the entry.
+
+### Shared files
+
+Units run in parallel, so anything every unit would touch is the coordinator's, changed once in
+Step 6: the context index (`CONTEXT-MAP.md`, `CONTEXT.md`, `docs/llms.md`), generated files
+(API schemas, lockfiles, coverage or debt baselines), and changelogs. Units list the edits
+they'd make there under `## For the coordinator` in their PR body. Units that add database
+migrations to the same app are chained with `after`, never parallel.
+
+### Status words
+
+A unit is **settled** when it is `merged`, or `done` (a think unit whose findings are in the
+ledger with no PR needed), or `dropped`. `after` waits for settled, not merged. A unit is
+**active** when `running` or `review`; `parked` (waiting on an open item) and `queued` are not.
+
+---
+
+## Step 1 — Bootstrap
+
+1. Read the repo's context index (`CONTEXT-MAP.md` / `CONTEXT.md`, else `docs/llms.md`) and the
+   docs it points at for this work. Read `CLAUDE.md` for merge rules, check names, branch
+   naming, and "ask the user" rules — they bind every session.
+2. Resolve `<config-root>`: `docs/agents/` if it exists, else `meta/`, else `docs/agents/`.
+3. `get_session("self")`: note your session id, `model`, `effort`, `permissionMode`, and
+   whether you're in a worktree. Not in one → `EnterWorktree` first, so the user's checkout
+   never switches branch.
+4. Base branch: the one the user named, else the default
+   (`git symbolic-ref refs/remotes/origin/HEAD`). Merge method for unit PRs: squash if the repo
+   allows it (`gh repo view --json squashMergeAllowed,mergeCommitAllowed`) — one commit per unit
+   makes a reversed decision a one-commit revert — else merge commit.
+5. **New run** (`/fanout <description>`): require a clean tree (`git status --porcelain`); if
+   dirty, stop and ask — never stash or commit the user's work. Go to Step 2.
+6. **Resume or respond:** find the run — `git fetch origin`, then the slug given, else the
+   only `origin/*integration-*` branch holding a `plans/fanout-*.md` ledger (more than one →
+   list them and ask which). Read its ledger from that branch. A `--max` given now replaces
+   the one in the ledger. The ledger header names the coordinator session.
+   - That session is this one → carry on.
+   - It is another, still-live session → stop: tell the user to run the command there, linking
+     it. Its worktree holds the branch and its units report to it.
+   - It is archived or gone → check out the integration branch here, write your session id
+     into the ledger header, and adopt the units: `get_session` each session id in the units
+     table. Units you didn't start won't wake you; `SendMessage` each active one asking it to
+     end its turn with its current `DONE:`/`BLOCKED:`/`PARKED:` line, which wakes you.
+
+   Reconcile each unit's status with its session and PR, then go to Step 4 (resume) or Step 7
+   (respond).
+
+**Done when** you have base branch, merge method, your session id/model/effort, and either a
+clean worktree (new run) or a loaded ledger on the checked-out integration branch.
+
+---
+
+## Step 2 — Plan the units
+
+Pick a short `<slug>` for the whole effort. Break the work into units. Each unit gets:
+
+- **id + name** — `u1-sync-lock`; the name doubles as the session name (`[a-z0-9-]`, ≤24).
+- **kind** — build or think (→ model/effort from the table).
+- **scope** — files/areas it owns. Two units never own the same file (shared files above are
+  nobody's); if they must, merge them or chain them with `after`.
+- **after** — units that must be settled first. Default none.
+- **done when** — checkable: a PR whose diff meets named criteria, or (think units) answers to
+  named questions — committed as a doc in a PR when they should outlive the run.
+
+Prefer fewer, larger units over many tiny ones: each costs a session spin-up and a merge.
+Don't fan out what one unit can do in one sitting — one unit is fine. A think unit whose output
+reshapes later units goes first, with those units `after` it.
+
+Read [ledger.md](ledger.md), then write `<config-root>/plans/fanout-<slug>.md`: goal, units
+table, and a decision entry for every planning call (the split, kinds, ordering, how you read
+anything ambiguous in the request). Don't ask the user to approve the plan.
+
+**Done when** every part of the request is owned by exactly one unit, and the ledger exists.
+
+---
+
+## Step 3 — Integration branch
+
+1. `git fetch origin && git switch -c <prefix>integration-<slug> origin/<base>` in your worktree,
+   using the repo's branch prefix convention if it has one (e.g. `claude/`).
+2. Commit the ledger, `git push -u origin HEAD`.
+3. Open a **draft** PR into `<base>`: title `fanout: <goal>`, body = goal, units, link to the
+   ledger, and a checklist item "Remove `<ledger path>` before merging". Never mark it ready or
+   merge it — that is the user's call.
+
+**Ledger commits, every time:** `git pull --rebase`, commit `fanout: update ledger`, push;
+if the push is rejected, pull and push once more. Commit at most once per event you handle —
+each push re-runs the draft PR's CI.
+
+**Done when** the branch is pushed and the draft PR exists.
+
+---
+
+## Step 4 — Dispatch
+
+Start queued units whose `after` units are all settled, up to the **limit**. Run this step
+again after every event in Step 5, so a freed slot is always refilled.
+
+The limit is `--max` if the user gave one — a hard cap, recorded in the ledger header.
+Otherwise pick it yourself and log it as a decision: enough to run every independent unit at
+once when the work is genuinely parallel, fewer when units touch neighbouring code (more
+merge conflicts) or when each one is large (more spend at once). Revisit it as the run goes —
+lower it if units keep conflicting or sessions fail for usage limits, and log the change.
+
+`start_session` with: `initiation: "user_asked"` (the `/fanout` request is the ask),
+`context: "fresh"`, `use_worktree: true`, `source_branch: <integration branch>`,
+`name: <unit name>`, `model`/`effort` per kind, `wake_when_done: true`, `title` from the
+unit, `background` = the goal, the integration branch, the ledger path and how this unit fits,
+and `prompt` = this brief filled in:
+
+> **Unit `<id>` of fanout `<slug>`.** `<what to do>`. You own `<scope>`; don't edit outside it
+> — if you must, say why in your PR. Don't edit the context index, generated files or
+> changelogs; list the edits you'd make there under `## For the coordinator` in your PR body.
+> Done when: `<done when>`.
+>
+> Your branch was cut from `<integration branch>`. Read the ledger at `<ledger path>` and the
+> repo's context index first. Follow the repo's `CLAUDE.md` and the global standards (TDD for
+> code, linters, feature docs).
+>
+> **Don't wait for a person.** Make judgment calls, preferring the option cheapest to reverse,
+> and list each under `## Decisions` in your PR body (or your final message, if no PR): what
+> you chose, the alternatives, why. Ask only about what the coordinator can't decide either:
+> deploys or writes outside local/dev, messages, credentials, deletes, merging a PR, a repo
+> rule that says ask the user.
+>
+> **End every turn with a status first line** — the coordinator sees only the start of it:
+> - `BLOCKED: <one-line question>` — then context, options, your recommendation. Do whatever
+>   the question doesn't block first.
+> - `PARKED: <what you're waiting on>` — when told to wait on an open item.
+> - `DONE: PR #<n>` — PR open into `<integration branch>` (never `<base>`), tests, lint and
+>   checks passing locally. Don't merge it.
+> - `DONE: no PR` — for research with nothing to commit; your findings follow, in full.
+>
+> The coordinator (session `<your session id>`) replies by message; push requested changes to
+> the same PR.
+
+Record each session's id and name in the units table, then commit the ledger.
+
+**Done when** min(limit, startable units) are active and the ledger shows every unit's state.
+
+---
+
+## Step 5 — Coordinate
+
+The app continues you with a `<side-sessions-event>` when sessions end a turn. Don't poll
+sessions and don't sleep; when nothing needs you, end your turn. On each event:
+
+1. `list_sessions {"linked": true}`. A unit in `needs_input` is stopped at a prompt only the
+   user can answer: log an open item naming the session, mark it parked, carry on.
+2. For each unit that reported, read its **full** final message with `list_events` — the event
+   quotes only the first 400 characters — and check the PR or diff it names. A report is not
+   proof.
+3. Act on its status line:
+
+- **`BLOCKED:`** — answer it the way the user asked you to: decide, unless it's on the "Who
+  decides" list. `SendMessage` its `local_…` id the answer and why, and log a decision (source:
+  that unit). If it's an open item: log it, send the provisional path if one exists, else tell
+  it to finish everything else and end with `PARKED:`.
+- **`DONE: PR #n`** — review, stopping at the first failure:
+  1. Base is the integration branch; the diff stays in scope and meets *done when*.
+  2. Checks: `gh pr checks <n>`. Pending → `gh pr checks <n> --watch` as a background command
+     (it wakes you on exit) and handle other events meanwhile; pending is not passed. If no
+     checks run on PRs into a non-base branch, run the repo's tests in a throwaway worktree
+     (`git worktree add --detach <scratchpad>/<unit> origin/<branch>`, removed after) — the
+     branch itself is checked out in the unit's worktree.
+  3. `gh pr view <n> --json mergeable` is `MERGEABLE`.
+  4. Its `## Decisions` are reasonable; copy each into the ledger with an ID. Queue its
+     `## For the coordinator` edits for Step 6.
+
+  Pass → `gh pr merge <n> --squash` (or the Step 1 method; never `--auto`, never `--admin`),
+  mark the unit merged. Fail → `SendMessage` the session the specific fixes (conflicts: merge
+  the integration branch into its branch and resolve). After two failed rounds, archive it and
+  re-queue the remainder as a new unit with a brief naming what went wrong; log the call.
+- **`DONE: no PR`** — capture the findings in the ledger, mark the unit done, and adjust
+  later units' briefs or scope if the findings change the plan (log it).
+- **`PARKED:`** — mark parked; it no longer counts toward the limit.
+- **No status line, died, or stopped** — read what it left (branch, PR, last message).
+  Restart once as a fresh session with a sharper brief; a second failure becomes an open item.
+
+4. **Archive** each session whose unit is settled (`archive_session`, reason e.g. `PR #12
+   merged into fanout branch`). The `/fanout` request is the user's agreement to archive the
+   sessions this run started. If the app asks the user to approve each archive (not in auto
+   mode), hold them and archive in one batch at Step 6 instead. Never archive a session in
+   `needs_input`, a parked one, one with an unmerged PR, or one this run didn't start.
+5. Commit the ledger; run Step 4.
+
+**Done when** every unit is settled or parked, no unit is queued with its `after` settled, and
+no session you started is working.
+
+---
+
+## Step 6 — Finish
+
+1. `git pull --rebase`, then merge `origin/<base>` into the integration branch and resolve
+   (`/resolving-merge-conflicts`), so the draft PR isn't left conflicted.
+2. Apply the queued `## For the coordinator` edits: context index, regenerated files,
+   changelogs. Run `sdlc-doc-writer` over the whole change if units' feature docs need
+   tying together.
+3. Run the repo's tests, linter and smoke test over the integration branch; push and wait for
+   the draft PR's CI (`gh pr checks <pr> --watch` in the background). Fix small breaks
+   yourself (test-first) or dispatch a last unit; anything left is an open item.
+4. Read `git diff origin/<base>...HEAD` as one change for seams no single unit could see:
+   duplicate helpers, mismatched names, docs that contradict each other. Fix or log.
+5. Finalize the ledger — every entry complete per [ledger.md](ledger.md) — push it, and update
+   the draft PR body with the units, their PRs, and counts of decisions and open items.
+6. **More than 8 decisions + open items combined, or more than 3 open items** → build the
+   review page per [bulk-review.md](bulk-review.md). Otherwise the ledger file is the review
+   surface.
+7. Archive every settled unit's session not yet archived. Leave parked and `needs_input` ones.
+8. Report, as below, then call `wrap_up` with the most consequential open item as its question,
+   if there is one.
+
+### Report
+
+```
+=== Fanout <done | blocked>: <goal> ===
+Integration: <branch> → draft PR #<n> (<url>) — not merged, your call
+Units:       <m> merged, <t> done, <d> dropped, <p> parked   (sessions archived: <a>)
+Checks:      tests <state>, lint <state>, CI <state>
+
+Decisions (<count>; full detail in <ledger link>):
+- D1 <one line>            [provisional · high reversal cost, where true]
+- …                        (≤ 10 lines; then "… and N more in the ledger")
+
+Open items:
+Q1 <title>
+   Context:  <what's at stake, 2–4 sentences — enough to decide without opening the ledger>
+   Options:  A <…>  B <…>  (recommended: A, because …)
+   Blocking: <unit / nothing>   If unanswered: <what happens>
+…
+
+Respond: fill the Response lines in <ledger path> and run `/fanout respond`,
+         or paste the block from <review page link> into `/fanout respond`.
+```
+
+List every high-reversal-cost and provisional decision even past the 10-line cap. Omit empty
+sections.
+
+---
+
+## Step 7 — Respond
+
+Parse the user's answers per the grammar in [ledger.md](ledger.md) — from the pasted block if
+given, else from the ledger's `Response:` lines. Echo a one-line reading of each answer you'll
+act on, then act without waiting:
+
+- `ok` → mark the decision accepted, or take the open item's recommended option.
+- `reverse`, `change`, a chosen option, or `other` → a new unit (or a message to a parked or
+  active session) with the user's words quoted in its brief. Reversing a merged unit starts
+  from `git revert` of its squash commit.
+- `defer` → leave as is, marked deferred.
+
+Log the new units and decisions, then go to Step 4.
