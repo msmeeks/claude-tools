@@ -77,7 +77,8 @@ migrations to the same app are chained with `after`, never parallel.
 
 A unit is **settled** when it is `merged`, or `done` (a think unit whose findings are in the
 ledger with no PR needed), or `dropped`. `after` waits for settled, not merged. A unit is
-**active** when `running` or `review`; `parked` (waiting on an open item) and `queued` are not.
+**active** when `running` or `review`; `held` (started, waiting for `GO`), `parked` (waiting on
+an open item) and `queued` (no session yet) are not.
 
 ---
 
@@ -172,10 +173,25 @@ each push re-runs the integration PR's CI.
 
 ---
 
-## Step 4 — Dispatch
+## Step 4 — Start and release
 
-Start queued units whose `after` units are all settled, up to the **limit**. Run this step
-again after every event in Step 5, so a freed slot is always refilled.
+The app starts sessions only on a turn the user began (`/fanout`, `/fanout resume`,
+`/fanout respond`). On a turn a side-session event or a background command started,
+`start_session` is refused or becomes a card for the user — and the card drops
+`source_branch`. `SendMessage` works on any turn. So every session is started up front and
+released by message.
+
+**Start every unit now, in this turn** — all of them, including ones whose `after` units aren't
+settled and ones over the limit. Those start **held**: the brief below plus the hold line. A
+held session costs one short turn.
+
+**Release** — now, and again after every event in Step 5: for each held unit whose `after`
+units are all settled, while fewer than the limit are active, `SendMessage` it:
+
+> GO. The integration branch has moved since you started: `git fetch origin && git merge
+> origin/<integration branch>` first, then begin.
+
+and mark it running.
 
 The limit is `--max` if the user gave one — a hard cap, recorded in the ledger header.
 Otherwise pick it yourself and log it as a decision: enough to run every independent unit at
@@ -215,16 +231,40 @@ and `prompt` = this brief filled in:
 > The coordinator (session `<your session id>`) replies by message; push requested changes to
 > the same PR.
 
+Hold line, appended for held units:
+
+> **Don't start yet.** Reply with exactly `PARKED: held` and end your turn. The coordinator
+> will message you `GO` when it's your turn.
+
 Record each session's id and name in the units table, then commit the ledger.
 
-**Done when** min(limit, startable units) are active and the ledger shows every unit's state.
+### Units added mid-run
+
+A unit created after the first turn — re-queued after failed review rounds, a restart, or a
+plan change from a think unit's findings — can't be started from an event turn. In order:
+
+1. **This is a user turn** (resume, respond) → start it normally.
+2. **A spare session exists** (Step 5 keeps one) → `SendMessage` it the full brief, prefixed
+   with: "New unit `<id>`, replacing your previous work. `git fetch origin && git switch -c
+   <prefix><unit name> origin/<integration branch>`, then:". If its kind differs, change its
+   model and effort first (`set_session_model`, `set_session_effort`). Record the reuse.
+3. **Otherwise** → propose it with `start_session` (`initiation: "own_initiative"`) and a
+   prompt whose first step is that same `git switch -c … origin/<integration branch>`, since
+   the card drops `source_branch`. Log it as an open item ("start unit `<id>`") — the user's
+   click is the answer — and start it directly on the next user turn if it's still unstarted.
+
+**Done when** every unit has a session (or a card), min(limit, releasable units) are running,
+and the ledger shows every unit's state.
 
 ---
 
 ## Step 5 — Coordinate
 
 The app continues you with a `<side-sessions-event>` when sessions end a turn. Don't poll
-sessions and don't sleep; when nothing needs you, end your turn. On each event:
+sessions and don't sleep; when nothing needs you, end your turn. After many events in a row
+with no message from the user, the app stops waking you and holds the notes for the user's
+next turn; `/fanout resume` picks the run up from there. Say so in your last message if you
+can tell the chain is long. On each event:
 
 1. `list_sessions {"linked": true}`. A unit in `needs_input` is stopped at a prompt only the
    user can answer: log an open item naming the session, mark it parked, carry on.
@@ -251,22 +291,26 @@ sessions and don't sleep; when nothing needs you, end your turn. On each event:
   Pass → `gh pr merge <n> --squash` (or the Step 1 method; never `--auto`, never `--admin`),
   mark the unit merged. Fail → `SendMessage` the session the specific fixes (conflicts: merge
   the integration branch into its branch and resolve). After two failed rounds, archive it and
-  re-queue the remainder as a new unit with a brief naming what went wrong; log the call.
+  re-queue the remainder as a unit added mid-run (Step 4) with a brief naming what went wrong;
+  log the call.
 - **`DONE: no PR`** — capture the findings in the ledger, mark the unit done, and adjust
   later units' briefs or scope if the findings change the plan (log it).
-- **`PARKED:`** — mark parked; it no longer counts toward the limit.
+- **`PARKED: held`** — expected from a held unit; nothing to do.
+- **`PARKED:`** (anything else) — mark parked; it no longer counts toward the limit.
 - **No status line, died, or stopped** — read what it left (branch, PR, last message).
-  Restart once as a fresh session with a sharper brief; a second failure becomes an open item.
+  Restart once with a sharper brief, as a unit added mid-run (Step 4); a second failure
+  becomes an open item.
 
 4. **Archive** each session whose unit is settled (`archive_session`, reason e.g. `PR #12
-   merged into fanout branch`). The `/fanout` request is the user's agreement to archive the
-   sessions this run started. If the app asks the user to approve each archive (not in auto
+   merged into integration branch`), except the most recently settled one: keep it as the
+   **spare** for units added mid-run while any unit is still running, held or queued. The
+   `/fanout` request is the user's agreement to archive the sessions this run started. If the app asks the user to approve each archive (not in auto
    mode), hold them and archive in one batch at Step 6 instead. Never archive a session in
    `needs_input`, a parked one, one with an unmerged PR, or one this run didn't start.
-5. Commit the ledger; run Step 4.
+5. Commit the ledger; run Step 4's release.
 
-**Done when** every unit is settled or parked, no unit is queued with its `after` settled, and
-no session you started is working.
+**Done when** every unit is settled or parked, no held unit has its `after` settled, and no
+session you started is working.
 
 ---
 
@@ -298,7 +342,7 @@ no session you started is working.
 ```
 === Fanout <done | blocked>: <goal> ===
 Integration: <branch> → PR #<n> (<url>) — not merged, your call
-Units:       <m> merged, <t> done, <d> dropped, <p> parked   (sessions archived: <a>)
+Units:       <m> merged, <t> done, <d> dropped, <p> parked, <h> held   (sessions archived: <a>)
 Checks:      tests <state>, lint <state>, CI <state>
 
 Decisions (<count>; full detail in <ledger link>):

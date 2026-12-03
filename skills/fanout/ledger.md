@@ -26,7 +26,8 @@ Status: <planning | running | done | blocked> · Max sessions: <n from --max, or
 |---|---|---|---|---|---|---|---|
 | u1 | sync-lock | build | sonnet/medium | — | `local_…` | #12 | merged |
 
-Status: queued · running · review · parked (Qn) · merged · done (think unit, no PR) · dropped.
+Status: queued · held · running · review · parked (Qn) · merged · done (think unit, no PR) ·
+dropped.
 A dropped unit says why in a decision.
 
 ## Open items
