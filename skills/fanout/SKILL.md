@@ -88,17 +88,23 @@ ledger with no PR needed), or `dropped`. `after` waits for settled, not merged. 
    naming, and "ask the user" rules — they bind every session.
 2. Resolve `<config-root>`: `docs/agents/` if it exists, else `meta/`, else `docs/agents/`.
 3. `get_session("self")`: note your session id, `model`, `effort`, `permissionMode`, and
-   whether you're in a worktree. Not in one → `EnterWorktree` first, so the user's checkout
-   never switches branch.
-4. Base branch: the one the user named, else the default
+   whether you're in a worktree.
+4. **Existing integration branch?** Your current branch is one when it isn't the base and any
+   of these hold: its name contains `integration`; it is the base of another open PR
+   (`gh pr list --base <branch>`); it holds `<config-root>/plans/prd.json` or a fanout ledger.
+   If so, the run **uses it** — no new branch, no worktree switch — and you log that as a
+   decision. Otherwise, not in a worktree → `EnterWorktree` first, so the user's checkout never
+   switches branch.
+5. Base branch: the one the user named; else, on an existing integration branch, the base of
+   its open PR (`gh pr view --json baseRefName`); else the default
    (`git symbolic-ref refs/remotes/origin/HEAD`). Merge method for unit PRs: squash if the repo
    allows it (`gh repo view --json squashMergeAllowed,mergeCommitAllowed`) — one commit per unit
    makes a reversed decision a one-commit revert — else merge commit.
-5. **New run** (`/fanout <description>`): require a clean tree (`git status --porcelain`); if
+6. **New run** (`/fanout <description>`): require a clean tree (`git status --porcelain`); if
    dirty, stop and ask — never stash or commit the user's work. Go to Step 2.
-6. **Resume or respond:** find the run — `git fetch origin`, then the slug given, else the
-   only `origin/*integration-*` branch holding a `plans/fanout-*.md` ledger (more than one →
-   list them and ask which). Read its ledger from that branch. A `--max` given now replaces
+7. **Resume or respond:** find the run — `git fetch origin`, then the `origin/*` branch
+   holding `<config-root>/plans/fanout-<slug>.md`; no slug given → the only branch holding a
+   `fanout-*.md` ledger (more than one → list them and ask which). Read its ledger from that branch. A `--max` given now replaces
    the one in the ledger. The ledger header names the coordinator session.
    - That session is this one → carry on.
    - It is another, still-live session → stop: tell the user to run the command there, linking
@@ -142,6 +148,15 @@ anything ambiguous in the request). Don't ask the user to approve the plan.
 
 ## Step 3 — Integration branch
 
+**Existing integration branch** (Step 1): `git pull --rebase`, commit the ledger, push. If
+the branch already has an open PR into `<base>`, keep it — add a `## Fanout <slug>` section
+(units, ledger link, the "Remove `<ledger path>` before merging" checklist item) to its body
+without rewriting the rest, and leave its draft/ready state alone. No open PR → step 3 below.
+Other work may already be on the branch: units cut from it as it is, and Step 6 reviews only
+the run's own changes (`git diff <branch-start>...HEAD`, start recorded in the ledger).
+
+**Otherwise:**
+
 1. `git fetch origin && git switch -c <prefix>integration-<slug> origin/<base>` in your worktree,
    using the repo's branch prefix convention if it has one (e.g. `claude/`).
 2. Commit the ledger, `git push -u origin HEAD`.
@@ -151,9 +166,9 @@ anything ambiguous in the request). Don't ask the user to approve the plan.
 
 **Ledger commits, every time:** `git pull --rebase`, commit `fanout: update ledger`, push;
 if the push is rejected, pull and push once more. Commit at most once per event you handle —
-each push re-runs the draft PR's CI.
+each push re-runs the integration PR's CI.
 
-**Done when** the branch is pushed and the draft PR exists.
+**Done when** the branch is pushed and a PR into `<base>` exists that links the ledger.
 
 ---
 
@@ -258,17 +273,19 @@ no session you started is working.
 ## Step 6 — Finish
 
 1. `git pull --rebase`, then merge `origin/<base>` into the integration branch and resolve
-   (`/resolving-merge-conflicts`), so the draft PR isn't left conflicted.
+   (`/resolving-merge-conflicts`), so the integration PR isn't left conflicted.
 2. Apply the queued `## For the coordinator` edits: context index, regenerated files,
    changelogs. Run `sdlc-doc-writer` over the whole change if units' feature docs need
    tying together.
 3. Run the repo's tests, linter and smoke test over the integration branch; push and wait for
-   the draft PR's CI (`gh pr checks <pr> --watch` in the background). Fix small breaks
+   the integration PR's CI (`gh pr checks <pr> --watch` in the background). Fix small breaks
    yourself (test-first) or dispatch a last unit; anything left is an open item.
-4. Read `git diff origin/<base>...HEAD` as one change for seams no single unit could see:
-   duplicate helpers, mismatched names, docs that contradict each other. Fix or log.
+4. Read the run's diff as one change — `git diff origin/<base>...HEAD`, or from the recorded
+   start sha on an existing branch — for seams no single unit could see: duplicate helpers,
+   mismatched names, docs that contradict each other. Fix or log.
 5. Finalize the ledger — every entry complete per [ledger.md](ledger.md) — push it, and update
-   the draft PR body with the units, their PRs, and counts of decisions and open items.
+   the integration PR body (only its fanout section, on an existing PR) with the units, their
+   PRs, and counts of decisions and open items.
 6. **More than 8 decisions + open items combined, or more than 3 open items** → build the
    review page per [bulk-review.md](bulk-review.md). Otherwise the ledger file is the review
    surface.
@@ -280,7 +297,7 @@ no session you started is working.
 
 ```
 === Fanout <done | blocked>: <goal> ===
-Integration: <branch> → draft PR #<n> (<url>) — not merged, your call
+Integration: <branch> → PR #<n> (<url>) — not merged, your call
 Units:       <m> merged, <t> done, <d> dropped, <p> parked   (sessions archived: <a>)
 Checks:      tests <state>, lint <state>, CI <state>
 

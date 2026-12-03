@@ -215,7 +215,8 @@ the file — only `plans[]` entries change.
 
 Desktop-app only: it drives sibling sessions through `start_session`, `SendMessage` and
 `archive_session`. The coordinator splits the request into **units** (each owning its files),
-starts each as a fresh worktree session cut from an `…integration-<slug>` branch — Sonnet
+starts each as a fresh worktree session cut from the integration branch — the coordinator's
+current one if it is already on an integration branch, else a new `…integration-<slug>` — Sonnet
 at medium effort for build units, Opus at medium for think units (research, planning, design,
 hard debugging) — as many at once as it judges the work allows, or at most `--max <n>` when
 given (for accounts with tighter usage limits), and opens a draft PR from the integration branch into
