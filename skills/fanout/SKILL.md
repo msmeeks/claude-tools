@@ -189,7 +189,8 @@ held session costs one short turn.
 units are all settled, while fewer than the limit are active, `SendMessage` it:
 
 > GO. The integration branch has moved since you started: `git fetch origin && git merge
-> origin/<integration branch>` first, then begin.
+> origin/<integration branch>` first, then begin. Never ask with `AskUserQuestion` or any
+> other question dialog: put a question in a `BLOCKED:` line and end your turn.
 
 and mark it running.
 
@@ -218,7 +219,9 @@ and `prompt` = this brief filled in:
 > and list each under `## Decisions` in your PR body (or your final message, if no PR): what
 > you chose, the alternatives, why. Ask only about what the coordinator can't decide either:
 > deploys or writes outside local/dev, messages, credentials, deletes, merging a PR, a repo
-> rule that says ask the user.
+> rule that says ask the user. Ask in a `BLOCKED:` line, never with `AskUserQuestion` or any
+> other question dialog: the coordinator can't see or answer a dialog, so the unit stalls
+> until the user happens to find it.
 >
 > **End every turn with a status first line** — the coordinator sees only the start of it:
 > - `BLOCKED: <one-line question>` — then context, options, your recommendation. Do whatever
@@ -267,7 +270,9 @@ next turn; `/fanout resume` picks the run up from there. Say so in your last mes
 can tell the chain is long. On each event:
 
 1. `list_sessions {"linked": true}`. A unit in `needs_input` is stopped at a prompt only the
-   user can answer: log an open item naming the session, mark it parked, carry on.
+   user can answer — a tool approval, or a question dialog despite the brief. `list_events`
+   shows only the call, not the question, and you can't message it while it waits. Log an
+   open item naming and linking the session, mark it parked, carry on.
 2. For each unit that reported, read its **full** final message with `list_events` — the event
    quotes only the first 400 characters — and check the PR or diff it names. A report is not
    proof.

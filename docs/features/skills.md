@@ -243,7 +243,8 @@ final message with `list_events` (the wake-up event quotes only 400 characters) 
 pending CI with a background `gh pr checks --watch`, never polling.
 
 The run is built not to wait on the user. Sessions end a turn with a `BLOCKED:`, `PARKED:` or
-`DONE:` first line; the coordinator answers `BLOCKED:` itself unless the question is on its "Who decides"
+`DONE:` first line, and ask questions only that way: never with `AskUserQuestion`, whose
+question the coordinator can't read or answer (the brief and every `GO` say so). The coordinator answers `BLOCKED:` itself unless the question is on its "Who decides"
 list (safety-reserved actions, repo "ask the user" rules, expensive-to-reverse product
 direction), in which case it becomes an open item, usually with a provisional decision so
 work continues. Every call goes into the **ledger** (`<config-root>/plans/fanout-<slug>.md`,
