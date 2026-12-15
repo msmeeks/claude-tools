@@ -35,7 +35,7 @@ Skills live at `~/.claude/skills/<name>/` (symlinked from this repo). When the d
 | `skills/run-iteration/SKILL.md` | Drives `run-next-plan.py` in a background subagent until `prd.json` shows the iteration finished, reviews and verifies the result, reports what needs a human |
 | `skills/plan-iteration/SKILL.md` | Flags untriaged backlog issues for the user, then writes `<config-root>/plans/prd.json` + `<config-root>/plans/<slug>.md` for `run-next-plan.py` to execute |
 | `skills/triage-pr-comments/SKILL.md` | Re-opens plans against new PR review comments mid-iteration |
-| `skills/fanout/SKILL.md` | Fans described work out to parallel desktop-app sessions on one integration branch; merges their PRs, archives them, and records judgment calls in a ledger for bulk review (`ledger.md`, `bulk-review.md` beside it) |
+| `skills/fanout/SKILL.md` | Fans described work out to parallel desktop-app sessions on one integration branch; merges their PRs, archives them, and records judgment calls in a ledger for bulk review (`ledger.md`, `review.md` and its fixed `review-page.html` beside it) |
 
 ## Technical Detail
 
@@ -230,7 +230,8 @@ unsettled `after`, or over the concurrency limit — start *held*, end their fir
 `PARKED: held`, and begin when the coordinator messages `GO` (after merging the integration
 branch in). The limit is the coordinator's call, or `--max <n>` for accounts with tighter usage
 limits. A unit added mid-run goes to a kept *spare* session (the last settled one, re-pointed
-to a fresh branch and, if needed, a different model), else becomes a card plus an open item.
+to a fresh branch and, if needed, a different model), else becomes a card the next user turn
+starts if it's still unclicked.
 After a long run of event wake-ups with no user message the app stops waking the coordinator;
 `/fanout resume` continues.
 
@@ -247,11 +248,21 @@ The run is built not to wait on the user. Sessions end a turn with a `BLOCKED:`,
 question the coordinator can't read or answer (the brief and every `GO` say so). The coordinator answers `BLOCKED:` itself unless the question is on its "Who decides"
 list (safety-reserved actions, repo "ask the user" rules, expensive-to-reverse product
 direction), in which case it becomes an open item, usually with a provisional decision so
-work continues. Every call goes into the **ledger** (`<config-root>/plans/fanout-<slug>.md`,
-committed on the integration branch, coordinator the only writer) as a `D<n>` decision or
-`Q<n>` open item with a `Response:` line. The user answers in bulk with a one-line-per-item
-grammar (`D3: reverse — …`, `Q1: B`) via `/fanout respond`; past 8 items (or 3 open items) the
-coordinator also publishes an interactive Artifact that builds that block. Squash merges keep
+work continues. Every call about the work goes into the **ledger**
+(`<config-root>/plans/fanout-<slug>.md`, committed on the integration branch, coordinator the
+only writer) as a `D<n>` decision or `Q<n>` open item with a `Response:` line. *Run mechanics*
+— the unit split, models, how many sessions run or are held, spares, restarts, branches, merge
+method — are the coordinator's alone and never become decisions, open items or questions; they
+surface only as a problem it can't solve or a departure from the skill that changes what the
+user gets.
+
+Decisions and open items reach the user in one fixed format (`review.md`): the same chat block
+in every message — open items in full, then the decisions worth a glance — ending in a copy
+block holding `/fanout respond <slug>` and a newline, so the user pastes it and types answers
+on the next line in a one-line-per-item grammar (`D3: reverse — …`, `Q1: B`). Past 8 items (or
+3 open items) the coordinator also publishes `review-page.html` — a checked-in page it never
+redesigns, only swapping its JSON data — whose Copy button copies that same command line plus
+the picked answers. Squash merges keep
 each unit one commit, so a reversed decision is one `git revert`. `/fanout resume [<slug>]`
 picks a run up from its ledger; if the recorded coordinator session is archived, the new one
 takes over and asks active units to re-send their status line.
