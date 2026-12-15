@@ -53,9 +53,14 @@ One piece of a fanout, owned by one session and one PR into the integration bran
 _Avoid_: task, plan (a plan is the Ralph loop's unit)
 
 **Ledger**:
-The fanout's record of every decision (`D<n>`) and open item (`Q<n>`), with a `Response:` line
-each for the user's bulk answers.
+The fanout's record of every decision (`D<n>`) and open item (`Q<n>`) about the work, with a
+`Response:` line each for the user's bulk answers.
 _Avoid_: log, decision record (an ADR is the durable kind)
+
+**Run mechanics**:
+How a fanout coordinator runs its run — unit split, models, how many sessions run or are held,
+spares, restarts, branches, merge method. Never a decision or open item; the user doesn't see it.
+_Avoid_: orchestration decisions
 
 ## Boundaries
 

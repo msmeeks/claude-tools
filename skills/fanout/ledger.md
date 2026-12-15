@@ -36,22 +36,26 @@ A dropped unit says why in a decision.
 
 ## Decisions
 
-<entries, in the order made>
+<entries, in the order made — about the work only; run mechanics never appear here>
 
 ## How to respond
 
 <the answer table and example below, so the file stands alone>
 ```
 
+Run mechanics — the unit split, kinds, models, session counts, held or released, spares,
+restarts, branches, merge method — are never entries. The units table and header show where
+things stand; see "Run mechanics" in [SKILL.md](SKILL.md).
+
 ## Decision entry
 
 ```markdown
-### D7 · Squash unit PRs into the integration branch
-Source: coordinator (planning) · Unit: — · PR: — · Reversal cost: low · Provisional: no
+### D7 · Soft-delete archived records instead of removing them
+Source: u2 · Unit: u2 · PR: #14 · Reversal cost: medium · Provisional: no
 
-- **Chose:** squash-merge each unit PR.
-- **Alternatives:** merge commits (keeps per-commit history).
-- **Why:** one commit per unit, so reversing a unit is a single `git revert`.
+- **Chose:** an `archived_at` timestamp; archived rows stay in the table.
+- **Alternatives:** move them to an `archive` table; hard delete.
+- **Why:** reversible, and keeps the foreign keys other units rely on intact.
 - **Response:**
 ```
 
@@ -83,12 +87,15 @@ Raised by: u3 · Blocking: nothing (provisional path taken, see D11) · Raised: 
 
 ## Response grammar
 
-The user answers either by filling `Response:` lines in the file or by pasting a block into
-`/fanout respond`. One line per item; items not mentioned keep their current state
-(decisions stand, open items stay open).
+The user answers either by filling `Response:` lines in the file or by sending
+`/fanout respond <slug>` followed by one line per item — the copy block in every
+[review.md](review.md) chat block and the review page's Copy button both start it that way.
+Items not mentioned, and lines with nothing after the colon, keep their current state
+(decisions stand, open items stay open). A first line of `fanout <slug>` (the older form) is
+read the same as the slug on the command line.
 
 ```
-fanout <slug>
+/fanout respond <slug>
 D3: ok
 D7: reverse — keep merge commits, I want the history
 D9: change — call it `archived_at`, not `archived`

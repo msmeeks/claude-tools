@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fanout review</title>
+<meta name="claude:search" content="A review page for one fanout run: each open item and decision is a card with its context and options, and the reader picks an answer per card. A sticky panel builds the matching /fanout respond block live, with a Copy button. Steel-grey control-room styling with a red accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--card:light-dark(#fff,#1f2327);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b9c2c9,#343a40);--acc:#e8251a;--accink:light-dark(#b3170e,#ff6a5f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,5vw,44px)}h2{font-size:20px;margin:28px 0 12px}h3{font-size:18px}
+header{background:var(--ink);color:var(--bg);padding:28px 16px}
+header p{margin:6px 0 0;color:inherit;opacity:.8}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+.stats{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:18px}
+.stats div{font-size:14px}.stats b{display:block;font:600 28px/1 "Inter Tight",Inter,sans-serif}
+.stats .hot b{color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:24px;align-items:start;padding-block:20px 48px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters label{font-size:14px;color:var(--mute)}
+select,textarea,input[type=text]{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+select{min-height:44px;padding:0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:12px}
+.card.open{border-color:var(--acc)}
+.meta{font-size:14px;color:var(--mute);margin:4px 0 10px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin-inline-end:6px}
+.tag.hot{border-color:var(--acc);color:var(--accink)}
+dl{margin:0 0 12px;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px}
+dt{font-weight:600}dd{margin:0}
+@media(max-width:600px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
+fieldset{border:0;margin:0 0 10px;padding:0;display:grid;gap:4px}
+legend{font-weight:600;margin-bottom:4px}
+.opt{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:8px 4px;border-radius:6px;cursor:pointer}
+.opt:hover{background:var(--bg)}
+.opt input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--acc)}
+.rec{color:var(--accink);font-weight:600}
+.note label{display:block;font-size:14px;color:var(--mute)}
+.note input{width:100%;min-height:44px;padding:0 10px}
+.warn{color:var(--accink);font-size:14px;min-height:1em;margin:4px 0 0}
+aside{position:sticky;top:16px;background:var(--card);border:2px solid var(--ink);border-radius:8px;padding:16px}
+@media(max-width:900px){aside{position:static}}
+aside p{font-size:14px;color:var(--mute);margin:6px 0 10px}
+textarea{width:100%;min-height:200px;padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#copied{font-size:14px;margin:8px 0 0;min-height:1.4em}
+.empty{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="goal">Fanout review</h1>
+  <p id="where"></p>
+  <div class="stats" id="stats"></div>
+</div></header>
+
+<div class="wrap">
+<main>
+  <section aria-label="Items">
+    <div class="filters">
+      <label for="flt">Show</label>
+      <select id="flt">
+        <option value="all">All items</option>
+        <option value="open">Open items</option>
+        <option value="prov">Provisional decisions</option>
+        <option value="high">High reversal cost</option>
+      </select>
+      <label for="src">from</label>
+      <select id="src"><option value="">any source</option></select>
+    </div>
+    <h2 id="h-open">Open items</h2>
+    <div id="open"></div>
+    <h2 id="h-dec">Decisions</h2>
+    <div id="dec"></div>
+  </section>
+
+  <aside aria-labelledby="h-resp">
+    <h3 id="h-resp">Your response</h3>
+    <p>Paste this into the coordinator session. Items you leave alone keep their current state.</p>
+    <textarea id="out" readonly spellcheck="false" aria-label="Response block"></textarea>
+    <div class="btns">
+      <button type="button" class="primary" id="copy">Copy</button>
+      <button type="button" id="clear">Clear answers</button>
+    </div>
+    <p id="copied" aria-live="polite"></p>
+  </aside>
+</main>
+</div>
+
+<!-- The coordinator replaces only this block. Escape "</" as "<\/" inside it. -->
+<script type="application/json" id="fanout-data">
+{"slug": "example", "goal": "Example fanout run", "branch": "claude/integration-example", "pr": "#0", "ledger": "docs/agents/plans/fanout-example.md",
+ "items": [
+  {"id": "Q1", "kind": "open", "title": "Example open item", "source": "u1", "blocking": "nothing",
+   "context": "Sample content: replaced by the ledger's items when the coordinator builds this page.",
+   "options": [{"key": "A", "text": "The recommended option.", "recommended": true}, {"key": "B", "text": "The alternative."}],
+   "ifUnanswered": "A stands."},
+  {"id": "D1", "kind": "decision", "title": "Example decision", "source": "u1", "reversal": "low", "provisional": false, "provisionalFor": "",
+   "chose": "Sample choice.", "alternatives": "Sample alternative.", "why": "Sample reason."}
+ ]}
+</script>
+
+<script>
+{
+const D = JSON.parse(document.getElementById('fanout-data').textContent);
+const $ = id => document.getElementById(id);
+const KEY = 'fanout-review:' + D.slug;
+let ans = {};
+try { ans = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { ans = {}; }
+
+const el = (tag, props, kids) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props || {});
+  (kids || []).forEach(k => n.append(k));
+  return n;
+};
+const flat = s => String(s || '').replace(/\s+/g, ' ').trim();
+const opens = D.items.filter(i => i.kind === 'open');
+const decs = D.items.filter(i => i.kind === 'decision');
+
+document.title = 'Fanout review: ' + D.slug;
+$('goal').textContent = D.goal || ('Fanout ' + D.slug);
+$('where').textContent = 'Fanout ' + D.slug + ' · ' + D.branch + ' · PR ' + D.pr + ' · ledger ' + D.ledger;
+
+[...new Set(D.items.map(i => i.source).filter(Boolean))].forEach(s =>
+  $('src').append(el('option', { value: s, textContent: s })));
+
+function line(i) {
+  const a = ans[i.id] || {};
+  const note = flat(a.note);
+  const tail = note ? ' — ' + note : '';
+  if (i.kind === 'open') {
+    if (a.pick === 'defer') return 'defer' + tail;
+    if (a.pick === 'other') return note ? 'other — ' + note : null;
+    if (a.pick) return a.pick + tail;
+    return note ? 'other — ' + note : null;
+  }
+  if (a.pick === 'keep') return 'ok' + tail;
+  if (a.pick === 'reverse') return 'reverse' + tail;
+  if (a.pick === 'change') return note ? 'change — ' + note : null;
+  return null;
+}
+
+function warn(i) {
+  const a = ans[i.id] || {};
+  if (a.pick === 'other' && !flat(a.note)) return 'Other needs a note.';
+  if (a.pick === 'change' && !flat(a.note)) return 'Change needs a note.';
+  return '';
+}
+
+function render() {
+  let text = '/fanout respond ' + D.slug + '\n';
+  let answered = 0;
+  D.items.forEach(i => {
+    const l = line(i);
+    if (l) { text += i.id + ': ' + l + '\n'; answered++; }
+    const w = $('w-' + i.id);
+    if (w) w.textContent = warn(i);
+  });
+  $('out').value = text;
+  stats(answered);
+  try { localStorage.setItem(KEY, JSON.stringify(ans)); } catch (e) {}
+}
+
+function stats(answered) {
+  const s = [
+    ['Open items', opens.length, opens.length > 0],
+    ['Decisions', decs.length],
+    ['High reversal cost', decs.filter(d => d.reversal === 'high').length],
+    ['Provisional', decs.filter(d => d.provisional).length],
+    ['Answered', answered + ' / ' + D.items.length]
+  ];
+  $('stats').replaceChildren(...s.map(([k, v, hot]) =>
+    el('div', { className: hot ? 'hot' : '' }, [el('b', { textContent: String(v) }), k])));
+}
+
+function radio(i, value, label, extra) {
+  const id = 'r-' + i.id + '-' + value;
+  const input = el('input', { type: 'radio', name: 'a-' + i.id, id, value });
+  input.checked = (ans[i.id] || {}).pick === value || (!value && !(ans[i.id] || {}).pick);
+  input.addEventListener('change', () => {
+    ans[i.id] = Object.assign({}, ans[i.id], { pick: value || undefined });
+    render();
+  });
+  const kids = [input, el('span', {}, [label].concat(extra ? [' ', extra] : []))];
+  return el('label', { className: 'opt', htmlFor: id }, kids);
+}
+
+function noteField(i) {
+  const id = 'n-' + i.id;
+  const input = el('input', { type: 'text', id, value: (ans[i.id] || {}).note || '' });
+  input.addEventListener('input', () => {
+    ans[i.id] = Object.assign({}, ans[i.id], { note: input.value });
+    render();
+  });
+  return el('div', { className: 'note' }, [
+    el('label', { htmlFor: id, textContent: 'Note (optional — sent with your answer)' }),
+    input,
+    el('p', { className: 'warn', id: 'w-' + i.id, role: 'status' })
+  ]);
+}
+
+function meta(i) {
+  const tags = [];
+  if (i.kind === 'decision') {
+    tags.push(el('span', { className: 'tag' + (i.reversal === 'high' ? ' hot' : ''), textContent: 'reversal: ' + (i.reversal || '—') }));
+    if (i.provisional) tags.push(el('span', { className: 'tag hot', textContent: 'provisional' + (i.provisionalFor ? ' for ' + i.provisionalFor : '') }));
+  }
+  const by = i.kind === 'open' ? 'Raised by ' : 'Source: ';
+  return el('p', { className: 'meta' }, tags.concat([by + (i.source || '—')]));
+}
+
+function defs(pairs) {
+  const dl = el('dl');
+  pairs.filter(p => p[1]).forEach(([k, v]) => dl.append(el('dt', { textContent: k }), el('dd', { textContent: v })));
+  return dl;
+}
+
+function openCard(i) {
+  const fs = el('fieldset', {}, [el('legend', { textContent: 'Your answer' })]);
+  (i.options || []).forEach(o => fs.append(radio(i, o.key, o.key + ' — ' + o.text,
+    o.recommended ? el('span', { className: 'rec', textContent: '(recommended)' }) : null)));
+  fs.append(radio(i, 'defer', 'Defer — leave it open this run'));
+  fs.append(radio(i, 'other', 'Other — say what instead in the note'));
+  return el('article', { className: 'card open', id: 'c-' + i.id }, [
+    el('h3', { textContent: i.id + ' · ' + i.title }), meta(i),
+    defs([['Context', i.context], ['Blocking', i.blocking], ['If unanswered', i.ifUnanswered]]),
+    fs, noteField(i)
+  ]);
+}
+
+function decCard(i) {
+  const fs = el('fieldset', {}, [el('legend', { textContent: 'Your answer' })]);
+  fs.append(radio(i, '', 'Not reviewed'));
+  fs.append(radio(i, 'keep', 'Keep'));
+  fs.append(radio(i, 'reverse', 'Reverse — back to the alternative'));
+  fs.append(radio(i, 'change', 'Change — say how in the note'));
+  return el('article', { className: 'card', id: 'c-' + i.id }, [
+    el('h3', { textContent: i.id + ' · ' + i.title }), meta(i),
+    defs([['Chose', i.chose], ['Alternatives', i.alternatives], ['Why', i.why]]),
+    fs, noteField(i)
+  ]);
+}
+
+function build() {
+  const f = $('flt').value, s = $('src').value;
+  const keep = i => (!s || i.source === s) && (
+    f === 'all' ||
+    (f === 'open' && i.kind === 'open') ||
+    (f === 'prov' && i.provisional) ||
+    (f === 'high' && i.reversal === 'high'));
+  const o = opens.filter(keep), d = decs.filter(keep);
+  $('open').replaceChildren(...(o.length ? o.map(openCard) : [el('p', { className: 'empty', textContent: 'None.' })]));
+  $('dec').replaceChildren(...(d.length ? d.map(decCard) : [el('p', { className: 'empty', textContent: 'None.' })]));
+  render();
+}
+
+$('flt').addEventListener('change', build);
+$('src').addEventListener('change', build);
+$('clear').addEventListener('click', () => { ans = {}; build(); $('copied').textContent = 'Answers cleared.'; });
+$('copy').addEventListener('click', async () => {
+  const t = $('out').value;
+  try {
+    await navigator.clipboard.writeText(t);
+    $('copied').textContent = 'Copied — paste it into the coordinator session.';
+  } catch (e) {
+    $('out').focus();
+    $('out').select();
+    $('copied').textContent = 'Copy was blocked — the text is selected; press Ctrl+C or ⌘C.';
+  }
+});
+
+build();
+}
+</script>
+</body>
+</html>
